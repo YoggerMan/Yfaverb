@@ -9,7 +9,7 @@
 class ModalReverbEngine{
 
     private:
-        ModeBank modeBank;
+        ModeBank& modeBank;
         int maxBlockSize = 512;
         std::vector<float> audioBuffer;
         std::vector<std::complex<float>> y;
@@ -21,9 +21,13 @@ class ModalReverbEngine{
 
     public:
     ModalReverbEngine(ModeBank& bank);
-    void prepare(int sampleRate);
-    void process(float * inputBuffer, int n, float* outputBuffer);
+    void prepare(double hostSampleRate, int samplesPerBlock);
+    void process(float * inputBuffer, int n, float* outputBufferLeft, float * outputBufferRight);
     void filter(float sample, int i);
+
+    int getMaxBlockSize(){
+        return maxBlockSize;
+    }
 
 };
 

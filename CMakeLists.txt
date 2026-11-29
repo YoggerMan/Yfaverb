@@ -29,6 +29,16 @@ add_executable(YfaverbCLI main.cpp)
 target_link_libraries(YfaverbCLI PRIVATE YfaverbEngine)
 
 #------------------------------------------------------------------------------
+# Unit tests for the engine (no JUCE). Run with: ctest --test-dir build
+#------------------------------------------------------------------------------
+enable_testing()
+add_executable(YfaverbTests tests/ModeBankTests.cpp)
+target_link_libraries(YfaverbTests PRIVATE YfaverbEngine)
+target_compile_definitions(YfaverbTests PRIVATE
+    MODES_JSON_PATH="${CMAKE_CURRENT_SOURCE_DIR}/modes.json")
+add_test(NAME ModeBankTests COMMAND YfaverbTests)
+
+#------------------------------------------------------------------------------
 # Audio plugin. Creates the targets YfaverbPlugin_VST3, YfaverbPlugin_AU and
 # YfaverbPlugin_Standalone, plus the shared-code target YfaverbPlugin.
 #------------------------------------------------------------------------------
@@ -48,6 +58,12 @@ target_sources(YfaverbPlugin PRIVATE
     Plugin/PluginProcessor.cpp
 )
 
+# Compiles modes.json into the plugin as BinaryData::modes_json / modes_jsonSize,
+# so the plugin never has to find the file on disk at runtime.
+juce_add_binary_data(YfaverbData
+    SOURCES modes.json
+)
+
 target_compile_definitions(YfaverbPlugin PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -57,6 +73,7 @@ target_compile_definitions(YfaverbPlugin PUBLIC
 target_link_libraries(YfaverbPlugin
     PRIVATE
         YfaverbEngine
+        YfaverbData
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

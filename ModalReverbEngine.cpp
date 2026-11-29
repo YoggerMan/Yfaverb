@@ -2,28 +2,26 @@
 #include "ModeBank.hpp"
 
 
-ModalReverbEngine::ModalReverbEngine(ModeBank& bank) : modeBank(bank){
-    
-    audioBuffer.reserve(maxBlockSize);
-
-}
+ModalReverbEngine::ModalReverbEngine(ModeBank& bank) : modeBank(bank){}
 
 
-void ModalReverbEngine::prepare(int sampleRate){
+void ModalReverbEngine::prepare(double hostSampleRate, int samplesPerBlock){
+    maxBlockSize = samplesPerBlock;
     auto numModes = modeBank.getNumModes();
     aReal.resize(numModes);
     aImag.resize(numModes);
     yr.assign(numModes,0.0f);
     yi.assign(numModes,0.0f);
-    auto modes = modeBank.getModes();
+    const auto& modes = modeBank.getModes();
+    auto modesSampleRate = modeBank.getSampleRate();
     for(int i = 0; i < numModes; i++){
-        aReal[i] = cos(2*M_PI * modes[i].getFrequency() / sampleRate) * modes[i].getMagnitude();
-        aImag[i] = sin(2*M_PI * modes[i].getFrequency() / sampleRate) * modes[i].getMagnitude();
+        aReal[i] = cos(2*M_PI * modes[i].getFrequency() / hostSampleRate) * std::pow(modes[i].getMagnitude(), modesSampleRate / hostSampleRate);
+        aImag[i] = sin(2*M_PI * modes[i].getFrequency() / hostSampleRate) * std::pow(modes[i].getMagnitude(), modesSampleRate / hostSampleRate);
     }
 }
 
 
-void ModalReverbEngine::process(float* inputBuffer, int n, float* outputBuffer){
+void ModalReverbEngine::process(float* inputBuffer, int n, float* outputBufferLeft, float * outputBufferRight){
     float yrTemp = 0;
     float yiTemp = 0;
     float yrPrev = 0;
@@ -39,7 +37,7 @@ void ModalReverbEngine::process(float* inputBuffer, int n, float* outputBuffer){
             yr[modeIndex] = yrTemp;
             yi[modeIndex] = yiTemp;
         }
-        outputBuffer[i] = sum;       
+        outputBufferLeft[i] = sum;     
+        outputBufferRight[i] = sum;  
     }  
 }
-

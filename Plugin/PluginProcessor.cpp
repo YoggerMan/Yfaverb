@@ -50,7 +50,7 @@ bool AudioPluginProcessor::isMidiEffect() const
 
 double AudioPluginProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    return modeBank.getModeBankTailLength();
 }
 
 int AudioPluginProcessor::getNumPrograms()
@@ -84,9 +84,9 @@ void AudioPluginProcessor::changeProgramName (int index, const juce::String& new
 
 void AudioPluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    modalReverbEngine.prepare(sampleRate);
+    modalReverbEngine.prepare(sampleRate, samplesPerBlock);
+    summedStereo.setSize(1, samplesPerBlock);       
 
-    juce::ignoreUnused (sampleRate, samplesPerBlock);
 }
 
 bool AudioPluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -99,15 +99,12 @@ bool AudioPluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     // In this template code we only support mono or stereo.
     // Some plugin hosts, such as certain GarageBand versions, will only
     // load plugins that support stereo bus layouts.
-    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-     && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
+    if (layouts.getMainInputChannelSet() != juce::AudioChannelSet::mono() 
+        && layouts.getMainInputChannelSet() != juce::AudioChannelSet::stereo())
         return false;
 
-    // This checks if the input layout matches the output layout
-   #if ! JucePlugin_IsSynth
-    if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
-        return false;
-   #endif
 
     return true;
   #endif
@@ -129,6 +126,8 @@ void AudioPluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // This is here to avoid people getting screaming feedback
     // when they first compile a plugin, but obviously you don't need to keep
     // this code if your algorithm always overwrites all the output channels.
+
+    
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
@@ -138,12 +137,49 @@ void AudioPluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // the samples and the outer loop is handling the channels.
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        juce::ignoreUnused (channelData);
-        // ..do something to the data...
+
+    auto numSamples = buffer.getNumSamples();
+    auto maxBlockSize = modalReverbEngine.getMaxBlockSize();
+
+    int i = 0;
+    int offset = 0;
+    while (numSamples > maxBlockSize){
+        offset = i * maxBlockSize;
+        if(totalNumInputChannels == 2){
+            for(int n = 0; n < maxBlockSize; n++){
+                float summedSample = (buffer.getSample(0,n + offset) + buffer.getSample(1,n +offset)) * 0.5f;
+                summedStereo.setSample(0, n, summedSample);
+            }
+
+            buffer.copyFrom(0, offset, summedStereo.getReadPointer(0), maxBlockSize, 1);
+        }
+
+        auto* dataLeft = buffer.getWritePointer(0);
+        auto* dataRight = buffer.getWritePointer(1);
+
+
+        modalReverbEngine.process(dataLeft + offset, maxBlockSize, dataLeft + offset, dataRight + offset);
+        i++;
+        numSamples -= maxBlockSize;
     }
+    offset = i *maxBlockSize;
+    if(totalNumInputChannels == 2){
+        for(int n = 0; n < numSamples; n++){
+            float summedSample = (buffer.getSample(0,n + offset) + buffer.getSample(1,n +offset)) * 0.5f;
+            summedStereo.setSample(0, n, summedSample);
+        }
+        buffer.copyFrom(0, offset, summedStereo.getReadPointer(0), numSamples, 1);
+    }   
+    auto* dataLeft = buffer.getWritePointer(0);
+    auto* dataRight = buffer.getWritePointer(1);
+
+
+     modalReverbEngine.process(dataLeft + offset, numSamples, dataLeft + offset, dataRight + offset);
+
+}
+
+void AudioPluginProcessor::releaseResources() {
+
 }
 
 

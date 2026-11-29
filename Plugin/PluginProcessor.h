@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <BinaryData.h>
 #include "ModalReverbEngine.hpp"
 
 
@@ -34,15 +35,16 @@ class AudioPluginProcessor final : public juce::AudioProcessor {
         const juce::String getProgramName (int index) override;
         void changeProgramName (int index, const juce::String& newName) override;
 
-         void getStateInformation (juce::MemoryBlock& destData) override;
+        void getStateInformation (juce::MemoryBlock& destData) override;
         void setStateInformation (const void* data, int sizeInBytes) override;
 
     private:
 
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginProcessor);
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginProcessor)
 
-        ModeBank modeBank;
+        ModeBank modeBank { std::string_view (BinaryData::modes_json, (size_t) BinaryData::modes_jsonSize) };
         ModalReverbEngine modalReverbEngine {modeBank};
+        juce::AudioBuffer<float> summedStereo;
         
 
 
